@@ -1,5 +1,5 @@
 {
-  "name": "momentide-server",
+  "name": "blog-api",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
@@ -7,9 +7,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check:db": "node scripts/check-db.mjs",
+    "test:nikki-integration": "node scripts/test-nikki-integration.mjs",
+    "migrate:nikki": "node scripts/migrate-nikki-db.mjs",
     "dev:local": "npm run build && node scripts/local-server.mjs",
-    "finalize:local-db": "node scripts/finalize-local-db.mjs",
-    "setup:local-db": "node scripts/setup-local-db.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run test",
     "dev": "vercel dev"

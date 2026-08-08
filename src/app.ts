@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { createPassword, createSession, sessionUser, tokenHash, verifyPassword } from './auth.js';
+import { createSession, sessionUser, tokenHash, verifyPassword } from './auth.js';
 import { loadConfig, type Config } from './config.js';
 import { getDatabase } from './db.js';
+import { handleNikkiRoute } from './nikki.js';
 import { apiRecord, type StoredRow, validateComment, validateTalk } from './records.js';
-import { SCHEMA_SQL } from './schema.js';
 import { cleanAttributes, clientIp, hashIp, objectId, verifyTurnstile } from './security.js';
 import type { Handler, Queryable, SessionUser } from './types.js';
 
@@ -47,37 +47,14 @@ function bodyObject(req: VercelRequest, limit: number): Record<string, unknown> 
   }
 }
 
-function setupAuthorized(req: VercelRequest, config: Config): void {
-  const supplied = header(req, 'x-momentide-setup');
-  if (!config.setupToken || supplied !== config.setupToken) throw new HttpError(401, 'Invalid setup token');
-}
-
-async function isSetupLocked(db: Queryable): Promise<boolean> {
-  try {
-    const result = await db.query<{ setup_locked: boolean }>('select setup_locked from momentide_setup_state where singleton=true');
-    return result.rows[0]?.setup_locked === true;
-  } catch (error) {
-    if ((error as { code?: string }).code === '42P01') return false;
-    throw error;
-  }
-}
-
-async function setupStatus(db: Queryable): Promise<{ initialized: boolean; locked: boolean }> {
-  try {
-    const result = await db.query<{ setup_locked: boolean }>('select setup_locked from momentide_setup_state where singleton=true');
-    return { initialized: true, locked: result.rows[0]?.setup_locked === true };
-  } catch (error) {
-    if ((error as { code?: string }).code === '42P01') return { initialized: false, locked: false };
-    throw error;
-  }
-}
-
-async function requireSetupOpen(db: Queryable): Promise<void> {
-  if (await isSetupLocked(db)) throw new HttpError(410, 'Setup is permanently locked');
+function requestSession(req: VercelRequest): string | undefined {
+  const authorization = header(req, 'authorization');
+  if (authorization?.startsWith('Bearer ')) return authorization.slice(7).trim();
+  return header(req, 'x-lc-session');
 }
 
 async function currentUser(req: VercelRequest, db: Queryable): Promise<SessionUser | null> {
-  return sessionUser(db, header(req, 'x-lc-session'));
+  return sessionUser(db, requestSession(req));
 }
 
 async function requireAdmin(req: VercelRequest, db: Queryable): Promise<SessionUser> {
@@ -236,98 +213,6 @@ async function mutateRecord(req: VercelRequest, res: VercelResponse, db: Queryab
   send(res, 200, apiRecord(result.rows[0]));
 }
 
-function migrationRecord(raw: unknown): { objectId: string; createdAt: string; updatedAt: string; attributes: Record<string, unknown> } {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new HttpError(400, 'Invalid migration record');
-  const source = raw as Record<string, unknown>;
-  const objectIdValue = String(source.objectId || '');
-  if (!objectIdValue) throw new HttpError(400, 'Migration record objectId is required');
-  const attributes = source.attributes && typeof source.attributes === 'object'
-    ? { ...(source.attributes as Record<string, unknown>) }
-    : Object.fromEntries(Object.entries(source).filter(([key]) => !['objectId', 'createdAt', 'updatedAt', 'ACL'].includes(key)));
-  return {
-    objectId: objectIdValue,
-    createdAt: String(source.createdAt || new Date().toISOString()),
-    updatedAt: String(source.updatedAt || source.createdAt || new Date().toISOString()),
-    attributes
-  };
-}
-
-async function setupRoute(req: VercelRequest, res: VercelResponse, db: Queryable, config: Config, action: string | undefined): Promise<void> {
-  if (req.method === 'GET' && action === 'status') {
-    send(res, 200, await setupStatus(db));
-    return;
-  }
-  if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
-  setupAuthorized(req, config);
-  if (action !== 'init') await requireSetupOpen(db);
-  if (action === 'init') {
-    if (await isSetupLocked(db)) throw new HttpError(410, 'Setup is permanently locked');
-    await db.query(SCHEMA_SQL);
-    send(res, 200, { initialized: true });
-  } else if (action === 'admin') {
-    const body = bodyObject(req, 64 * 1024);
-    const username = typeof body.username === 'string' ? body.username.trim() : '';
-    const password = typeof body.password === 'string' ? body.password : '';
-    if (!/^[A-Za-z0-9_.-]{3,32}$/.test(username) || password.length < 12 || password.length > 128) throw new HttpError(400, 'Username or password does not meet requirements');
-    const passwordData = createPassword(password);
-    const attributes = body.attributes && typeof body.attributes === 'object' && !Array.isArray(body.attributes) ? body.attributes : {};
-    await db.query(
-      `insert into momentide_users(username,password_hash,password_salt,attributes) values($1,$2,$3,$4::jsonb)
-       on conflict(username) do update set password_hash=excluded.password_hash,password_salt=excluded.password_salt,attributes=excluded.attributes,updated_at=now()`,
-      [username, passwordData.hash, passwordData.salt, JSON.stringify(attributes)]
-    );
-    send(res, 200, { username });
-  } else if (action === 'migrate') {
-    const body = bodyObject(req, 2 * 1024 * 1024);
-    const talks = Array.isArray(body.talks) ? body.talks.map(migrationRecord) : [];
-    const comments = Array.isArray(body.comments) ? body.comments.map(migrationRecord) : [];
-    if (!db.connect) throw new HttpError(500, 'Database transaction support is required');
-    const client = await db.connect();
-    try {
-      await client.query('begin');
-      for (const talk of talks) {
-        validateTalk(talk.attributes);
-        await client.query(
-        `insert into momentide_talks(object_id,data,created_at,updated_at) values($1,$2::jsonb,$3,$4)
-         on conflict(object_id) do update set data=excluded.data,created_at=excluded.created_at,updated_at=excluded.updated_at`,
-        [talk.objectId, JSON.stringify(talk.attributes), talk.createdAt, talk.updatedAt]
-      );
-      }
-      const talkIds = new Set(talks.map(talk => talk.objectId));
-      let orphans = 0;
-      for (const comment of comments) {
-        validateComment(comment.attributes);
-        const atId = String(comment.attributes.atId);
-        if (!talkIds.has(atId)) {
-          const found = await client.query('select 1 from momentide_talks where object_id=$1', [atId]);
-          if (!found.rowCount) { orphans += 1; continue; }
-        }
-        await client.query(
-          `insert into momentide_comments(object_id,talk_object_id,data,created_at,updated_at) values($1,$2,$3::jsonb,$4,$5)
-           on conflict(object_id) do update set talk_object_id=excluded.talk_object_id,data=excluded.data,created_at=excluded.created_at,updated_at=excluded.updated_at`,
-          [comment.objectId, atId, JSON.stringify(comment.attributes), comment.createdAt, comment.updatedAt]
-        );
-      }
-      if (orphans) throw new HttpError(400, `Migration contains ${orphans} orphan comments`);
-      await client.query('commit');
-      send(res, 200, { talks: talks.length, comments: comments.length, orphans });
-    } catch (error) {
-      await client.query('rollback');
-      throw error;
-    } finally {
-      client.release();
-    }
-  } else if (action === 'complete') {
-    const counts = await db.query<{ talks: string; comments: string }>(
-      'select (select count(*) from momentide_talks)::text talks,(select count(*) from momentide_comments)::text comments'
-    );
-    await db.query('update momentide_setup_state set setup_locked=true,completed_at=now() where singleton=true');
-    send(res, 200, { locked: true, talks: Number(counts.rows[0]?.talks || 0), comments: Number(counts.rows[0]?.comments || 0) });
-  } else {
-    throw new HttpError(404, 'Setup route not found');
-  }
-}
-
 export function createApp(dependencies: AppDependencies = {}): Handler {
   const db = dependencies.db || getDatabase();
   const config = dependencies.config || loadConfig();
@@ -338,19 +223,24 @@ export function createApp(dependencies: AppDependencies = {}): Handler {
       if (!config.allowedOrigins.has(origin)) { send(res, 403, { error: 'Origin not allowed' }); return; }
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-LC-Session, X-Momentide-Setup');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-LC-Session');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
     }
     if (req.method === 'OPTIONS') { res.status(204).end(); return; }
     const path = requestPath(req);
     try {
-      if (path[0] === 'setup') return await setupRoute(req, res, db, config, path[1]);
+      if (path[0] === 'health' && req.method === 'GET') {
+        await db.query('select 1');
+        send(res, 200, { ok: true, service: 'blog-api' });
+        return;
+      }
+      if (await handleNikkiRoute(req, res, db, path)) return;
       if (path[0] === 'login' && req.method === 'POST') {
         const body = bodyObject(req, 64 * 1024);
         const username = typeof body.username === 'string' ? body.username : '';
         const password = typeof body.password === 'string' ? body.password : '';
         const result = await db.query<{ id: string; username: string; password_hash: string; password_salt: string; attributes: Record<string, unknown> }>(
-          'select id,username,password_hash,password_salt,attributes from momentide_users where username=$1', [username]
+          'select id,username,password_hash,password_salt,attributes from blog_admins where username=$1', [username]
         );
         const row = result.rows[0];
         if (!row || !verifyPassword(password, row.password_salt, row.password_hash)) throw new HttpError(401, 'Username or password mismatch');
@@ -359,14 +249,14 @@ export function createApp(dependencies: AppDependencies = {}): Handler {
         return;
       }
       if (path[0] === 'logout' && req.method === 'POST') {
-        const token = header(req, 'x-lc-session');
-        if (token) await db.query('update momentide_sessions set revoked_at=now() where token_hash=$1', [tokenHash(token)]);
+        const token = requestSession(req);
+        if (token) await db.query('update blog_sessions set revoked_at=now() where token_hash=$1', [tokenHash(token)]);
         send(res, 200, {});
         return;
       }
       if (path[0] === 'users' && path[1] === 'me' && req.method === 'GET') {
         const user = await requireAdmin(req, db);
-        send(res, 200, loginUser(user, header(req, 'x-lc-session') || ''));
+        send(res, 200, loginUser(user, requestSession(req) || ''));
         return;
       }
       if (path[0] === 'classes') {

@@ -49,7 +49,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(port, host, () => {
-  console.log(`Momentide server listening at http://${host}:${port}`);
+  console.log(`Blog API listening at http://${host}:${port}`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

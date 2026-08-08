@@ -30,7 +30,12 @@ try {
   );
   const tables = await client.query(
     `select tablename from pg_catalog.pg_tables
-     where schemaname = 'public' and (tablename like 'wl\\_%' escape '\\' or tablename like 'momentide\\_%' escape '\\')
+     where schemaname = 'public' and (
+       tablename like 'wl\\_%' escape '\\'
+       or tablename like 'momentide\\_%' escape '\\'
+       or tablename like 'blog\\_%' escape '\\'
+       or tablename like 'nikki\\_%' escape '\\'
+     )
      order by tablename`
   );
   console.log(JSON.stringify({
