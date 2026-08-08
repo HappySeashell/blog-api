@@ -24,15 +24,15 @@ export function tokenHash(token: string): string {
 
 export async function createSession(db: Queryable, userId: string): Promise<string> {
   const token = randomBytes(32).toString('base64url');
-  await db.query('insert into momentide_sessions(user_id, token_hash, expires_at) values($1,$2,now()+interval \'7 days\')', [userId, tokenHash(token)]);
+  await db.query('insert into blog_sessions(user_id, token_hash, expires_at) values($1,$2,now()+interval \'7 days\')', [userId, tokenHash(token)]);
   return token;
 }
 
 export async function sessionUser(db: Queryable, token: string | undefined): Promise<SessionUser | null> {
   if (!token) return null;
   const result = await db.query<{ id: string; username: string; attributes: Record<string, unknown> }>(
-    `select u.id, u.username, u.attributes from momentide_sessions s
-     join momentide_users u on u.id=s.user_id
+    `select u.id, u.username, u.attributes from blog_sessions s
+     join blog_admins u on u.id=s.user_id
      where s.token_hash=$1 and s.revoked_at is null and s.expires_at>now()`,
     [tokenHash(token)]
   );

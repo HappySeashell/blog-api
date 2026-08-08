@@ -21,7 +21,6 @@ const noRowsDb: Queryable = {
 
 const config = {
   allowedOrigins: new Set(['http://127.0.0.1:4000']),
-  setupToken: 'setup-token',
   ipHashSecret: 'ip-secret',
   turnstileSecret: 'turnstile-secret'
 };
@@ -43,10 +42,10 @@ describe('HTTP security boundary', () => {
     expect(response.statusCodeValue).toBe(401);
   });
 
-  it('requires the setup token for state-changing setup routes', async () => {
+  it('does not expose the removed online setup routes', async () => {
     const response = responseMock();
     await createApp({ db: noRowsDb, config })(request('POST', ['setup', 'init']), response);
-    expect(response.statusCodeValue).toBe(401);
+    expect(response.statusCodeValue).toBe(404);
   });
 
   it('answers preflight only for an allowed local origin', async () => {
@@ -56,11 +55,10 @@ describe('HTTP security boundary', () => {
     expect(response.getHeader('Access-Control-Allow-Origin')).toBe('http://127.0.0.1:4000');
   });
 
-  it('reports an uninitialized database without applying schema', async () => {
-    const missingDb: Queryable = { async query() { throw Object.assign(new Error('missing'), { code: '42P01' }); } };
+  it('reports the unified service health without touching the database', async () => {
     const response = responseMock();
-    await createApp({ db: missingDb, config })(request('GET', ['setup', 'status']), response);
-    expect(response.bodyValue).toEqual({ initialized: false, locked: false });
+    await createApp({ db: noRowsDb, config })(request('GET', ['health']), response);
+    expect(response.bodyValue).toEqual({ ok: true, service: 'blog-api' });
   });
 
   it('strips anti-abuse fields and persists only an IP digest for anonymous comments', async () => {

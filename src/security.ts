@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import type { Config } from './config.js';
 
 export function hashIp(ip: string, secret: string): string {
-  if (!secret) throw new Error('MOMENTIDE_IP_HASH_SECRET is required');
+  if (!secret) throw new Error('BLOG_IP_HASH_SECRET is required');
   return createHmac('sha256', secret).update(ip).digest('hex');
 }
 

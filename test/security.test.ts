@@ -48,7 +48,7 @@ describe('anti-abuse helpers', () => {
   it('requires Turnstile success', async () => {
     const okFetch = vi.fn(async () => new Response(JSON.stringify({ success: true }), { status: 200 }));
     const failFetch = vi.fn(async () => new Response(JSON.stringify({ success: false }), { status: 200 }));
-    const config = { allowedOrigins: new Set<string>(), setupToken: 'setup', ipHashSecret: 'hash', turnstileSecret: 'turnstile' };
+    const config = { allowedOrigins: new Set<string>(), ipHashSecret: 'hash', turnstileSecret: 'turnstile' };
     await expect(verifyTurnstile('token', '127.0.0.1', config, okFetch as typeof fetch)).resolves.toBe(true);
     await expect(verifyTurnstile('token', '127.0.0.1', config, failFetch as typeof fetch)).resolves.toBe(false);
   });
