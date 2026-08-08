@@ -6,6 +6,10 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "check:db": "node scripts/check-db.mjs",
+    "dev:local": "npm run build && node scripts/local-server.mjs",
+    "finalize:local-db": "node scripts/finalize-local-db.mjs",
+    "setup:local-db": "node scripts/setup-local-db.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run test",
     "dev": "vercel dev"

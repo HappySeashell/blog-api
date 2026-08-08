@@ -21,10 +21,16 @@ frontend.
 ## Local setup
 
 1. Copy `.env.example` to `.env.local` and replace every placeholder.
-2. Run `pnpm install` and `pnpm dev` with Node.js 24.
-3. Call `POST /api/setup/init`, `/api/setup/migrate`, `/api/setup/admin`, then
-   `/api/setup/complete`, supplying `X-Momentide-Setup` on every request.
-4. Keep the production setup token even after locking; the database lock is the
+2. Run `npm run check:db` to verify the connection without exposing secrets.
+3. For a reviewed local migration, generate the migration payload first, then
+   run `npm run setup:local-db`. Add temporary
+   `MOMENTIDE_ADMIN_USERNAME`/`MOMENTIDE_ADMIN_PASSWORD` values and run
+   `npm run finalize:local-db`; finalization verifies authentication and
+   sessions, checks RLS and Waline row hashes, locks setup, and removes the
+   plaintext administrator password from `.env.local`.
+4. Run `npm run dev:local` to serve the real API on `127.0.0.1:3000` without a
+   Vercel login. `pnpm dev` remains available for the Vercel development flow.
+5. Keep the production setup token even after locking; the database lock is the
    authoritative, irreversible gate.
 
 The migration payload is `{ "talks": [...], "comments": [...] }` and accepts
