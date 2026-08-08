@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api?path=:path*" }
+  ],
   "functions": {
     "api/index.ts": { "maxDuration": 10 },
     "api/[...path].ts": { "maxDuration": 10 }
