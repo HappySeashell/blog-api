@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/index.ts": { "maxDuration": 10 },
+    "api/[...path].ts": { "maxDuration": 10 }
+  }
+}

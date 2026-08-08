@@ -1,0 +1,23 @@
+{
+  "name": "momentide-server",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run test",
+    "dev": "vercel dev"
+  },
+  "dependencies": {
+    "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.5",
+    "@vercel/node": "^5.3.24",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.18"
+  }
+}
