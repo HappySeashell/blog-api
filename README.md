@@ -33,7 +33,8 @@ Blog API 是 HappySeashell 博客的共享后端。目前它提供与 Artitalk �
 ### 本地启动与检查
 
 ```bash
-corepack enable
+node --version  # 24.18.0
+pnpm --version  # 12.29.0
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
@@ -102,7 +103,8 @@ Existing installations may temporarily use `MOMENTIDE_IP_HASH_SECRET`; new confi
 ### Local development and checks
 
 ```bash
-corepack enable
+node --version  # 24.18.0
+pnpm --version  # 12.29.0
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
