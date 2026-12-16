@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from '../src/http.js';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import type { Queryable } from '../src/types.js';

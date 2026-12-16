@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from './http.js';
 import { createSession, sessionUser, tokenHash, verifyPassword } from './auth.js';
 import { loadConfig, type Config } from './config.js';
 import { getDatabase } from './db.js';

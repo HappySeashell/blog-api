@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from './http.js';
 import type { PoolClient, QueryResult } from 'pg';
 
 export interface Queryable {

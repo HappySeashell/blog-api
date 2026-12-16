@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from '../src/http.js';
 import { createApp } from '../src/app.js';
 
 const app = createApp();
