@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { VercelRequest, VercelResponse } from './http.js';
 import { sessionUser } from './auth.js';
 import type { Queryable, SessionUser } from './types.js';
 
